@@ -138,7 +138,7 @@ Sources and sinks, if needed, should be matched correctly with connectors.  Doin
 Saves a data dictionary to disc.  This is typically used to save the results of the [`analyze`](#Analyze) command.
 
 **Usage:**
-<br>save [dictionary] to 'path/to/file'`
+<br>`save [dictionary] to 'path/to/file'`
 
 **Variables:**
 <br>`dictionary`: The data dictionary to be saved.
