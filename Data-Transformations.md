@@ -1,0 +1,12 @@
+PanSQL supports running a limited subset of SQL `SELECT` queries inside the script itself. This is not a full SQL implementation, and is not intended to ever be one; we have tools like DBT for that. But if you want to run some simple transforms on your data, mostly ones that can be done in a single pass over the data, you can do so with inline SQL statements.
+
+Transformations that run inside a PanSQL script are executed in memory; there is no "staging database" saving data to disc to operate on it.  Inline SQL transformations are meant to be relatively simple and lightweight operations.  If you want to perform heavy transformations in a staging environment, [you're free to do so as a part of your data pipeline and build the pipeline with multiple steps.](https://pansynchro.tech/etl-vs-elt-vs-qwelty-vs/)  But if all you need (or all you need at this stage of the pipeline) are simpler transformations, PanSQL can help.
+
+Inline SQL transformations typically operate on a data stream as it's passing through the pipeline.  Most of your transformations will want to use data variables declared as a `stream`.  But if you want to `JOIN` another stream to your main stream, the `JOIN` target needs to be declared as a `table` instead.  (A `table` variable reads the entire stream into memory, so it's not recommended to declare a large database table with millions of rows as a `table`.)
+
+Notes:
+
+* Inline SQL transformations support the following SQL operations: `SELECT FROM`, `JOIN`, `WHERE`, `GROUP BY`, and `HAVING`.  Because they would require reading the entire stream into memory in order to execute, `ORDER BY` and window functions are not supported.  (`GROUP BY` is kind of a gray area.  Aggregates are built up in memory as running totals, rather than holding the entire data set in memory. To keep from ending up with excessive memory consumption, try to keep the total number of groups produced by your queries down.)
+* Sub-selects and CTEs are likewise not supported, though it would be possible to emulate these to some degree by building your sub-select and outputting it to a table variable, to be further processed in another transformation. Support for this is likely to improve with time.
+* PanSQL supports inner joins only, for the moment. This is a temporary limitation that will change in the future.
+* Due to internal technical limitations, a transformation with a `GROUP BY` clause can currently only contain a maximum of seven aggregates in its SELECT clause. This is a temporary limitation that will change in the future.
