@@ -149,7 +149,7 @@ Saves a data dictionary to disc.  This is typically used to save the results of 
 
 Creates a data transformation using inline SQL.
 
-**Usage:**  See [[data transformations|DataTransformations]] for an in-depth overview of inline SQL transformations and their limitations.<br>
+**Usage:**  See [[data transformations|Data Transformations]] for an in-depth overview of inline SQL transformations and their limitations.<br>
 ```
 select [field1], [field2]
 from [sourceStream]
