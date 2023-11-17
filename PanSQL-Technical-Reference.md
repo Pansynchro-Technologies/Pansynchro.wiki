@@ -1,0 +1,181 @@
+# Basic concepts
+
+PanSQL is Pansynchro's frontend scripting language for building data pipelines.  For a simple introduction to how it works, have a look at the [Building A Simple Data Pipeline](https://pansynchro.tech/building-a-simple-data-pipeline-part-1-your-first-sync/) tutorial series; for an in-depth look at the script commands, look here.
+
+## Statements
+
+A PanSQL script is made up of a series of *statements,* or commands.  With one exception, every statement is a single line in length, ending in a newline.  When run, the script will execute generally top-to-bottom, though not necessarily strictly so in cases where order is not relevant.
+
+## Variables
+
+Variables represent individual components of the data pipeline.  They are declared by some statements and used by other statements.  Every variable has a well-defined type, established by the statement that declared it.  Attempting to redeclare a variable whose name already exists in the script, to use a variable of the wrong type, or to use an undeclared variable, will result in the script compiler raising an error and aborting compilation.
+
+## Comments
+
+Comments in PanSQL follow the SQL model: a `--` (double-hyphen) will begin a single-line comment that lasts until the next newline, while multiline comments can be written `/* enclosed in slash-star pairs like so. */`
+
+## Strings
+
+String literals also follow the SQL model: a string should be `'enclosed in single-quotes'`.  A single-quote character inside a string can be escaped by doubling it up: `'This is what SQL''s quote escapes look like.'`
+
+-----
+
+# Command list
+
+[Analyze](#Analyze) | [Data Variable](#Data-Variable) | [Load](#Load) | [Map](#Map) | [Open](#Open) | [Save](#Save) | [Select](#Select) | [Sync](#Sync)
+
+## Analyze
+
+Runs an analyzer on an existing connection, to produce a data dictionary.
+
+**Usage:**
+<br>`analyze [analyzer] as [dictionary]`
+<br>`analyze [analyzer] as [dictionary] with optimize`
+<br>`analyze [analyzer] as [dictionary] with include([names])`
+<br>`analyze [analyzer] as [dictionary] with exclude([names])`
+
+**Variables:**
+<br>`analyzer` must be a connection previously opened by an [`open` command](#open), of type `analyze`.
+<br>`dictionary` declares a data dictionary that will be produced by the command.
+<br>`names` is a comma-separated list of one or more names to be included or excluded.  Each name should match a stream name existing in the database or data source being analyzed.
+
+**Options:**
+
+Using a `with` clause allows the `analyze` command to take one or more options.  The `include` and `exclude` options are mutually exclusive; using both on the same command results in an error.  The `optimize` option can be mixed with one of the others, like so: `with optimize, include([names])`.
+
+The analysis process analyzes the database or data source to determine its schema.  The `optimize` option adds a second pass, looking at the data to search for certain patterns that can be optimized by the Pansynchro protocol and annotating the data dictionary with its findings.  It can take a long time to run if the database is large, but it should only have to run once.
+
+The `include` and `exclude` options restrict the analyzer to only considering a subset of streams/tables.  The `exclude` option will analyze every stream not named in its list, while the `include` option will *only* analyze those streams named in the list.
+
+**Note:** The `analyze` command executes at runtime, unlike the `load` command which loads a data dictionary into memory at compile-time.  This means that a data dictionary variable defined by `analyze` will not contain any compile-time information about the contents of the dictionary.  As such, attempting to use it in a command that requires such information, such as [`map`](#Map), [`stream`, or `table`](#Data-Variable), will result in a compile error.  It is recommended to only use `analyze` in conjunction with [`save`](#Save), to produce a new data dictionary file.
+
+
+## Data Variable
+
+Defines a set of data as either a stream (to be processed in-flight) or a table (stored in memory in its entirety).
+
+**Usage:**
+<br>`stream [name] as [dictionary].[streamName]`
+<br>`table [name] as [dictionary].[streamName]`
+
+**Variables:**
+<br>`name`: Defines the variable with this name.
+<br>`dictionary`: A data dictionary previously [loaded](#Load) into the script.
+<br>`streamName`: A stream defined in the data dictionary.
+
+**Notes:**
+
+A variable defined as `stream` is intended to be processed only once.  It can be [remapped](#Map) and/or [transformed](#Select) on the fly.  A `table`, on the other hand, is read into memory and stored, to be used in other transformations.  If a transformation uses a `JOIN` clause, for example, the join target must be a `table`.  Because a `table` reads the entire stream into memory, it should only be used for relatively small data sets; attempting to read a database table with millions of rows into a `table` variable can negatively impact performance.
+
+
+## Load
+
+Loads a data dictionary file from the disc.  This happens *at compile-time, not at runtime,* and the contents of the data dictionary are treated as part of the script.
+
+**Usage:**
+<br>`load [dictionary] from 'path/to/file'`
+
+**Variables:**
+<br>`dictionary` declares a data dictionary that will be produced by the command.
+<br>`'path/to/file'` represents a string literal defining the location of the data dictionary file.  If relative paths are used, they will be interpreted relative to the location of the current PanSQL script file.
+
+
+## Map
+
+Remaps the name of a source stream to a differently-named destination stream, and/or maps fields within the stream to different names in the destination.  All mapped names are checked against their respective data dictionaries to ensure that the given names exist and that the declared mappings are compatible with each other.
+
+**Usage:**
+<br>`map [inDictionary].[inStreamName] to [outDictionary].[outStreamName]`
+<br>`map [inDictionary].[streamName] to [outDictionary].[streamName] with {[old1] = [new1], [old2] = [new2]}`
+
+**Variables:**
+<br>`inDictionary`: the data dictionary representing the source.
+<br>`outDictionary`: the data dictionary representing the destination. 
+<br>`inStreamName`: the name of a source stream being remapped to a new name.
+<br>`outSourceStream`: the name of a destination stream that `inStreamName` is being remapped to.
+<br>`streamName`: the name of a stream whose name remains unchanged while individual fields within it are remapped.
+<br>`old1`, `old2`: Source field names within a stream that are being remapped.
+<br>`new1`, `new2`: Destination field names that the old names are remapped to.
+
+**Notes:** This command is not order-sensitive; a `map` statement can be placed anywhere after the relevant data dictionaries have been loaded and before the `sync`, and the mappings will be set up properly by the script compiler.
+
+
+## Open
+
+Opens a connector, data source, or data sink.  Connectors read data into Pansynchro, or write it out to a destination.
+
+If the connection is to a database, the data source and data format are inseparably linked, but for other connections this is not the case.  For example, it's possible to obtain JSON-formatted data from a wide variety of different sources, such as files on disc, REST APIs, or cloud storage buckets.  Because of this, for non-database data the connector deals with interpreting the data format, while a separate component called the *data source* (for reading) or *data sink* (for writing) deals with the data storage.
+
+**Usage:**
+<br>`open [name] as [type] for read with [dictionary], 'connection string'`
+<br>`open [name] as [type] for write with [dictionary], 'connection string'`
+<br>`open [name] as [type] for analyze with 'connection string'`
+<br>`open [name] as [type] for source with 'connection string'`
+<br>`open [name] as [type] for sink with 'connection string'`
+<br>`open [name] as [type] for read with [dictionary], 'connection string', [source]`
+<br>`open [name] as [type] for write with [dictionary], 'connection string', [sink]`
+<br>`open [name] as [type] for analyze with 'connection string', [source]`
+
+**Variables:**
+<br>`name`: The connector, source, or sink being opened.
+<br>`type`: The type of the connector, source, or sink.  This can be a database type, file format, or type of data location.  See the [[connection types|ConnectionTypes]] page for a list of supported names.
+<br>`dictionary` A reader or writer must be opened with a compatible data dictionary to describe its contents.
+<br>`'connection string'` A string literal giving the configuration of the connector, source, or sink.  For SQL databases, this should be an ADO.NET connection string; see type-specific documentation for the details on other types.
+<br>`source`: A previously-opened data source, for a connector that requires one.
+<br>`sink`: A previously-opened data sink, for a connector that requires one.
+
+**Notes:**
+
+Sources and sinks, if needed, should be matched correctly with connectors.  Doing any of the following will raise a compile error:
+* Attempting to open a database connection that does not need a source or sink with a source or sink.
+* Attempting to open a connection that *does* need a source or sink without one.
+* Attempting to open a reader or analyzer with a sink, or a writer with a source.
+* Attempting to open a source or sink with another source or sink.
+
+
+## Save
+
+Saves a data dictionary to disc.  This is typically used to save the results of the [`analyze`](#Analyze) command.
+
+**Usage:**
+<br>save [dictionary] to 'path/to/file'`
+
+**Variables:**
+<br>`dictionary`: The data dictionary to be saved.
+<br>`'path/to/file'` represents a string literal defining the location to save the data dictionary file to.  If relative paths are used, they will be interpreted relative to the location of the current PanSQL script file.
+
+
+## Select
+
+Creates a data transformation using inline SQL.
+
+**Usage:**  See [[data transformations|DataTransformations]] for an in-depth overview of inline SQL transformations and their limitations.<br>
+```
+select [field1], [field2]
+from [sourceStream]
+into [destStream]
+```
+
+**Notes:**
+
+Unlike other commands, the `select` command can be split across multiple lines.  It will accept all input, including newlines and the names of other commands, until reaching the `into` clause, which is mandatory.  The `destStream` variable, as well as any sources named in the `from` or `join` clause(s), must be previously-declared [data variables](#Data-Variable).
+
+This command is not order-sensitive; a `select` statement can be placed anywhere after the relevant data dictionaries have been loaded and before the `sync`, and the transformation will be set up properly by the script compiler.
+
+
+## Sync
+
+Executes a data sync operation, copying from a source connector to a destination connector, along with any transformations that have been declared.
+
+**Usage:**
+<br>`sync [source] to [destination]`
+
+**Variables:**
+<br>`source`: A connector previously opened `for read` by an [`open`](#Open) statement.
+<br>`destination`: A connector previously opened `for write` by an [`open`](#Open) statement.
+
+**Notes:**
+
+The data dictionaries attached to the source and destination connectors control what will be synced.  If you wish to exclude certain tables from the sync process, exclude them from the dictionary and Pansynchro will ignore them.
+
+The schemas defined by the source and destination dictionaries should match.  If [transformations](#Select) or [remaps](#Map) are done, the script compiler will verify this to some degree, but it's not possible to perfectly verify everything at compile-time.  If schemas are mismatched, a runtime error will occur when executing the pipeline.
