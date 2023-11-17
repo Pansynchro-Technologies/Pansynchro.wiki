@@ -118,7 +118,7 @@ If the connection is to a database, the data source and data format are insepara
 
 **Variables:**
 <br>`name`: The connector, source, or sink being opened.
-<br>`type`: The type of the connector, source, or sink.  This can be a database type, file format, or type of data location.  See the [[connection types|ConnectionTypes]] page for a list of supported names.
+<br>`type`: The type of the connector, source, or sink.  This can be a database type, file format, or type of data location.  See the [[connection types|Connection Types]] page for a list of supported names.
 <br>`dictionary` A reader or writer must be opened with a compatible data dictionary to describe its contents.
 <br>`'connection string'` A string literal giving the configuration of the connector, source, or sink.  For SQL databases, this should be an ADO.NET connection string; see type-specific documentation for the details on other types.
 <br>`source`: A previously-opened data source, for a connector that requires one.
