@@ -22,7 +22,7 @@ String literals also follow the SQL model: a string should be `'enclosed in sing
 
 # Command list
 
-[Analyze](#Analyze) | [Data Variable](#Data-Variable) | [Load](#Load) | [Map](#Map) | [Open](#Open) | [Save](#Save) | [Select](#Select) | [Sync](#Sync)
+[Analyze](#Analyze) | [Data Variable](#Data-Variable) | [Load](#Load) | [Map](#Map) | [Open](#Open) | [Save](#Save) | [Select/With](#SelectWith) | [Sync](#Sync)
 
 ## Analyze
 
@@ -65,7 +65,7 @@ Defines a set of data as either a stream (to be processed in-flight) or a table 
 
 **Notes:**
 
-A variable defined as `stream` is intended to be processed only once.  It can be [remapped](#Map) and/or [transformed](#Select) on the fly.  A `table`, on the other hand, is read into memory and stored, to be used in other transformations.  If a transformation uses a `JOIN` clause, for example, the join target must be a `table`.  Because a `table` reads the entire stream into memory, it should only be used for relatively small data sets; attempting to read a database table with millions of rows into a `table` variable can negatively impact performance.
+A variable defined as `stream` is intended to be processed only once.  It can be [remapped](#Map) and/or [transformed](#SelectWith) on the fly.  A `table`, on the other hand, is read into memory and stored, to be used in other transformations.  If a transformation uses a `JOIN` clause, for example, the join target must be a `table`.  Because a `table` reads the entire stream into memory, it should only be used for relatively small data sets; attempting to read a database table with millions of rows into a `table` variable can negatively impact performance.
 
 
 ## Load
@@ -145,7 +145,7 @@ Saves a data dictionary to disc.  This is typically used to save the results of 
 <br>`'path/to/file'` represents a string literal defining the location to save the data dictionary file to.  If relative paths are used, they will be interpreted relative to the location of the current PanSQL script file.
 
 
-## Select
+## Select / With
 
 Creates a data transformation using inline SQL.
 
@@ -156,9 +156,21 @@ from [sourceStream]
 into [destStream]
 ```
 
+```
+with data as (
+  select max(field1), max(field2)
+  from [sourceStream]
+  group by field3
+)
+select sum(field1)
+from data
+where field1 > field2
+into [destStream]
+```
+
 **Notes:**
 
-Unlike other commands, the `select` command can be split across multiple lines.  It will accept all input, including newlines and the names of other commands, until reaching the `into` clause, which is mandatory.  The `destStream` variable, as well as any sources named in the `from` or `join` clause(s), must be previously-declared [data variables](#Data-Variable).
+Unlike other commands, the `select` command can be split across multiple lines.  When the PanSQL parser sees a statement beginning with `select` or `with`, it accepts all input, including newlines and the names of other commands, until reaching the `into` clause, which is mandatory.  It then hands the result off to a specialized SQL parser for validation.  The `destStream` variable, as well as any sources named in the `from`, `join`, or `with` clause(s), must be previously-declared [data variables](#Data-Variable), or CTEs declared in the same `select` command.
 
 This command is not order-sensitive; a `select` statement can be placed anywhere after the relevant data dictionaries have been loaded and before the `sync`, and the transformation will be set up properly by the script compiler.
 
