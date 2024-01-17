@@ -22,7 +22,7 @@ String literals also follow the SQL model: a string should be `'enclosed in sing
 
 # Command list
 
-[Analyze](#Analyze) | [Data Variable](#Data-Variable) | [Load](#Load) | [Map](#Map) | [Open](#Open) | [Save](#Save) | [Select/With](#SelectWith) | [Sync](#Sync)
+[Analyze](#Analyze) | [Data Variable](#Data-Variable) | [Load](#Load) | [Map](#Map) | [Open](#Open) | [Save](#Save) | [Select/With](#select--with) | [Sync](#Sync)
 
 ## Analyze
 
@@ -65,7 +65,7 @@ Defines a set of data as either a stream (to be processed in-flight) or a table 
 
 **Notes:**
 
-A variable defined as `stream` is intended to be processed only once.  It can be [remapped](#Map) and/or [transformed](#SelectWith) on the fly.  A `table`, on the other hand, is read into memory and stored, to be used in other transformations.  If a transformation uses a `JOIN` clause, for example, the join target must be a `table`.  Because a `table` reads the entire stream into memory, it should only be used for relatively small data sets; attempting to read a database table with millions of rows into a `table` variable can negatively impact performance.
+A variable defined as `stream` is intended to be processed only once.  It can be [remapped](#Map) and/or [transformed](#select--with) on the fly.  A `table`, on the other hand, is read into memory and stored, to be used in other transformations.  If a transformation uses a `JOIN` clause, for example, the join target must be a `table`.  Because a `table` reads the entire stream into memory, it should only be used for relatively small data sets; attempting to read a database table with millions of rows into a `table` variable can negatively impact performance.
 
 
 ## Load
