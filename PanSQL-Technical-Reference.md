@@ -82,11 +82,16 @@ Loads a data dictionary file from the disc.  This happens *at compile-time, not 
 
 ## Map
 
-Remaps the name of a source stream to a differently-named destination stream, and/or maps fields within the stream to different names in the destination.  All mapped names are checked against their respective data dictionaries to ensure that the given names exist and that the declared mappings are compatible with each other.
+When used without `namespace`, remaps the name of a source stream to a differently-named destination stream, and/or maps fields within the stream to different names in the destination.  All mapped names are checked against their respective data dictionaries to ensure that the given names exist and that the declared mappings are compatible with each other.
+
+When used with `namespace`, remaps all streams with one namespace/schema name to another namespace.  This is primarily used for syncing between two different databases or data sources, one of which has namespaces/schemas and the other of which does not.  The keyword `null` signifies the nonexistent namespace.
 
 **Usage:**
 <br>`map [inDictionary].[inStreamName] to [outDictionary].[outStreamName]`
 <br>`map [inDictionary].[streamName] to [outDictionary].[streamName] with {[old1] = [new1], [old2] = [new2]}`
+<br>`map namespace [inSchemaName] to [outSchemaName]`
+<br>`map namespace null to [outSchemaName]`
+<br>`map namespace [inSchemaName] to null`
 
 **Variables:**
 <br>`inDictionary`: the data dictionary representing the source.
@@ -94,11 +99,14 @@ Remaps the name of a source stream to a differently-named destination stream, an
 <br>`inStreamName`: the name of a source stream being remapped to a new name.
 <br>`outSourceStream`: the name of a destination stream that `inStreamName` is being remapped to.
 <br>`streamName`: the name of a stream whose name remains unchanged while individual fields within it are remapped.
+<br>`inSchemaName`: the name of a schema/namespace being remapped to a different schema/namespace.
+<br>`outSchemaName`: the name of a schema/namespace that another schema/namespace is being remapped to.
 <br>`old1`, `old2`: Source field names within a stream that are being remapped.
 <br>`new1`, `new2`: Destination field names that the old names are remapped to.
 
-**Notes:** This command is not order-sensitive; a `map` statement can be placed anywhere after the relevant data dictionaries have been loaded and before the `sync`, and the mappings will be set up properly by the script compiler.
-
+**Notes:**
+* This command is not order-sensitive; a `map` statement can be placed anywhere after the relevant data dictionaries have been loaded and before the `sync`, and the mappings will be set up properly by the script compiler.
+* Any stream that is specifically mapped, either explicitly with a `map` command or implicitly through a [`select`](#select--with) command, will not be affected by a `map namespace` command, even if the namespace matches.
 
 ## Open
 
