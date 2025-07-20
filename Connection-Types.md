@@ -7,8 +7,11 @@ This page attempts to provide a reference for the connectors and data sources pr
 | Name | Description |
 |------|-------------|
 | `Avro` | Avro data format |
+| `Console` | Output data to the console (write-only, intended mainly for debug purposes) |
 | `CSV` | CSV or similar (tab-delimited, pipe-delimited, etc) data format |
+| `FileSystem` | Local filesystem metadata (read-only) |
 | `Firebird` | Firebird SQL database |
+| `HTML` | HTML data scraper (read-only) |
 | `JSON` | JSON data format |
 | `MSSQL` | Microsoft SQL Server database |
 | `MySql` | MySQL (and compatible databases such as MariaDB) |
@@ -28,3 +31,4 @@ This page attempts to provide a reference for the connectors and data sources pr
 | `Files` | Reads from and writes to files on disc or local network storage |
 | `S3` | Reads from and writes to AWS (or API-compatible) S3 storage buckets |
 | `GCP` | Reads from and writes to Google Cloud storage buckets |
+| `ADLS` | Reads from and writes to Azure Data Lake Storage |
