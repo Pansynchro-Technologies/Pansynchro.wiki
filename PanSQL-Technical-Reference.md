@@ -4,7 +4,7 @@ PanSQL is Pansynchro's frontend scripting language for building data pipelines. 
 
 ## Statements
 
-A PanSQL script is made up of a series of *statements,* or commands.  With one exception, every statement is a single line in length, ending in a newline.  When run, the script will execute generally top-to-bottom, though not necessarily strictly so in cases where order is not relevant.
+A PanSQL script is made up of a series of *statements,* or commands.  With a few exceptions, every statement is a single line in length, ending in a newline.  When run, the script will execute generally top-to-bottom, though not necessarily strictly so in cases where order is not relevant.
 
 ## Variables
 
@@ -18,11 +18,73 @@ Comments in PanSQL follow the SQL model: a `--` (double-hyphen) will begin a sin
 
 String literals also follow the SQL model: a string should be `'enclosed in single-quotes'`.  A single-quote character inside a string can be escaped by doubling it up: `'This is what SQL''s quote escapes look like.'`
 
+## Json and interpolation
+
+A `Json`-typed variable can be declared directly as a JSON object, like so:
+
+```
+declare @myValue as Json = {
+   "name" : "value",
+   "subObject": {
+      "name2" : "value2"
+   }
+}
+```
+
+It can also be customized with script expressions, which get evaluated and interpolated into the JSON value at execution time:
+
+```
+declare @nameStuff as Json = {
+   "name": @name,
+   "nameLength": Len(@name)
+}
+```
+
+## Variable Initialization
+
+[Script Variables](#Script-Variable) allow the user to customize the execution of a pipeline, by providing values for the variables at execution time.
+
+A script variable declaration can optionally be initialized to a default value.  If it is not, a value for the variable must be provided when the pipeline is run.  (See [Variable Initialization](#Variable-Initialization) above.)  If the value is missing, the pipeline will terminate with an error.  If a default value exists, this value can optionally be replaced by a new value in variable initialization, with one exception: if the default value contains a reference to another script variable, (ie. assigned to the value of another variable, or to an expression that contains a variable within it at any point,) it will not be checked at variable initialization, but computed as the pipeline executes.
+
+Variable initialization is performed by passing a variable initialization file to the pipeline executable as a command-line parameter.  The file is a text file containing a simple JSON object, with the variable names and values as the properties of the object.  (If the variable is declared as type `Json`, the value of the property will be taken exactly as the JSON variable value; no "string escaping" is necessary.)
+
 -----
 
 # Command list
 
-[Analyze](#Analyze) | [Data Variable](#Data-Variable) | [Load](#Load) | [Map](#Map) | [Open](#Open) | [Save](#Save) | [Select/With](#select--with) | [Sync](#Sync)
+[Abort](#Abort) | [Alter](#Alter) | [Analyze](#Analyze) | [Call](#Call) | [Data Variable](#Data-Variable) | [If](#If) | [Load](#Load) | [Map](#Map) | [Open](#Open) | [Read](#Read) [Save](#Save) | [Script Variable](#Script-Variable) | [Select/With](#select--with) | [Sync](#Sync)
+
+## Abort
+
+Ends execution of a pipeline early.  This is best used inside of the body of an `if` statement, like so:
+
+```
+if @something_wrong
+(
+   Abort
+)
+```
+
+
+## Alter
+
+Edits a property on a stream in a data dictionary.  Should be used in conjunction with `analyze`.
+
+**Usage:**
+<br>`alter [dictionary].[stream] set [property] = [value]`
+
+**Variables:**
+<br>`dictionary` is the variable representing the data dictionary.
+<br>`stream` is the name of the stream within the data dictionary.
+<br>`property` is the name of the property of the stream.
+<br>`value` is the value to set on the property.
+
+**Currently supported properties:**
+
+| Name | Type | Description |
+|------|------|-------------|
+| `CustomQuery` | string | A custom query used to read data for this stream. Typically used with SQL databases. |
+
 
 ## Analyze
 
@@ -47,7 +109,18 @@ The analysis process analyzes the database or data source to determine its schem
 
 The `include` and `exclude` options restrict the analyzer to only considering a subset of streams/tables.  The `exclude` option will analyze every stream not named in its list, while the `include` option will *only* analyze those streams named in the list.
 
-**Note:** The `analyze` command executes at runtime, unlike the `load` command which loads a data dictionary into memory at compile-time.  This means that a data dictionary variable defined by `analyze` will not contain any compile-time information about the contents of the dictionary.  As such, attempting to use it in a command that requires such information, such as [`map`](#Map), [`stream`, or `table`](#Data-Variable), will result in a compile error.  It is recommended to only use `analyze` in conjunction with [`save`](#Save), to produce a new data dictionary file.
+**Note:** The `analyze` command executes at runtime, unlike the `load` command which loads a data dictionary into memory at compile-time.  This means that a data dictionary variable defined by `analyze` will not contain any compile-time information about the contents of the dictionary.  As such, attempting to use it in a command that requires such information, such as [`map`](#Map), [`stream`, or `table`](#Data-Variable), will result in a compile error.  It is recommended to only use `analyze` in conjunction with [`save`](#Save), and potentially [`alter`](#Alter), to produce a new data dictionary file.
+
+## Call
+
+Calls a [SQL function](#Function-Call), without regard for the result value.
+
+**Usage:**
+<br>`call [function]([args])`
+
+**Variables:**
+<br>`function`: The function to call.
+<br>`args`: A comma-separated list of arguments to pass to the function.
 
 
 ## Data Variable
@@ -66,6 +139,23 @@ Defines a set of data as either a stream (to be processed in-flight) or a table 
 **Notes:**
 
 A variable defined as `stream` is intended to be processed only once.  It can be [remapped](#Map) and/or [transformed](#select--with) on the fly.  A `table`, on the other hand, is read into memory and stored, to be used in other transformations.  If a transformation uses a `JOIN` clause, for example, the join target must be a `table`.  Because a `table` reads the entire stream into memory, it should only be used for relatively small data sets; attempting to read a database table with millions of rows into a `table` variable can negatively impact performance.
+
+
+## If
+
+Allows for pieces of the pipeline script to be executed conditionally.  This is a very simple `if` statement, not designed to support complex if/else chains as seen in full-fledged programming languages, so it has no `else` clause.
+
+**Usage:**<br>
+```
+if [condition]
+(
+   [body]
+)
+```
+
+**Variables:**
+<br>`Condition` is an expression that must be of type `bool`.  If it evaluates as true, the body will be executed.
+<br>`body` represents the body of the `if` statement.  It can contain any number of PanSQL statements.
 
 
 ## Load
@@ -141,6 +231,17 @@ Sources and sinks, if needed, should be matched correctly with connectors.  Doin
 * Attempting to open a source or sink with another source or sink.
 
 
+## Read
+
+Reads data into a single `table` immediately, outside of a `Sync` command.
+
+**Usage:**
+<br>`read [table]`
+
+**Variables:**
+<br>`table`: A [data variable](#Data-Variable) of type `table`.
+
+
 ## Save
 
 Saves a data dictionary to disc.  This is typically used to save the results of the [`analyze`](#Analyze) command.
@@ -151,6 +252,17 @@ Saves a data dictionary to disc.  This is typically used to save the results of 
 **Variables:**
 <br>`dictionary`: The data dictionary to be saved.
 <br>`'path/to/file'` represents a string literal defining the location to save the data dictionary file to.  If relative paths are used, they will be interpreted relative to the location of the current PanSQL script file.
+
+
+## Script Variable
+
+Script variables represent an individual datum.  (Unlike data variables, which represent entire data sets.)  Following the T-SQL model, their names are prefixed with the `@` symbol.  Variables allow the user to customize the behavior of a PanSQL data pipeline.  See [Variable Initialization](#Variable-Initialization) above for more details.
+
+**Usage:**
+<br>`declare @[name] [type]
+<br>`declare @[name] as [type]
+<br>`declare @[name] [type] = [value]
+<br>`declare @[name] as [type] = [value]
 
 
 ## Select / With
@@ -199,3 +311,103 @@ Executes a data sync operation, copying from a source connector to a destination
 The data dictionaries attached to the source and destination connectors control what will be synced.  If you wish to exclude certain tables from the sync process, exclude them from the dictionary and Pansynchro will ignore them.
 
 The schemas defined by the source and destination dictionaries should match.  If [transformations](#Select) or [remaps](#Map) are done, the script compiler will verify this to some degree, but it's not possible to perfectly verify everything at compile-time.  If schemas are mismatched, a runtime error will occur when executing the pipeline.
+
+
+-----
+
+# Expressions
+
+Values used by a script command are referred to as *expressions.*  Every expression has a data type, and represents either a simple value of that type, or a computation that can be done to produce a value.
+
+## Expression kinds:
+
+[Arithmetic](#Arithmetic) | [Cast](#Cast) | [Exists](#Exists) | [Function Call](#Function-Call) | [Identifier](#Identifier) | [Literal value](#Literal) | [Script variable reference](#Script-Variable-Reference)
+
+
+## Arithmetic
+
+Mathematical expressions, using an operator to act on two values, both of which can be any expression of any type that the operator makes sense for.  for example, `@count - 1` evaluates to 1 subtracted from a script variable named `@count`.  Assuming `@count` exists and is defined as a numeric type, this will work exactly as expected.
+
+**Usage:**
+<br>`[left] [operator] [right]`
+
+**Variables:**
+<br>`left`: An expression.
+<br>`right`: An expression.  Should ideally be of the same type as `left`, or a compatible type.
+<br>`operator`: An arithmetic or logical operator.
+
+| Operator | Description | Type |
+|----------|-------------|------|
+| +  | Addition | Determined by operands |
+| - | Subtraction | Determined by operands |
+| * | Multiplication | Determined by operands |
+| / | Division | Determined by operands |
+| = | Equality check | bool |
+| <> | Inequality check | bool |
+| > | Greater than | bool |
+| < | Less than | bool |
+| >= | Greater than or equal | bool |
+| <= | Less than or equal | bool |
+| && | Logical AND | bool |
+| \|\| | Logical OR | bool |
+| & | Bitwise AND | Determined by operands |
+| \| | Bitwise OR | Determined by operands |
+| ^ | XOR | Determined by operands |
+
+**Note:** At the moment, no operator precedence is defined; multiple arithmetic operations take place left-to-right.  This may change in future versions.  If precedence is required, it can be made explicit with parentheses around sub-expressions.
+
+
+## Cast
+
+Casts (changes or reinterprets) a value of one type as a different type.  For example, `cast ('10' as int)` will turn the string `'10'` into an int with a value of `10`.
+
+**Usage:**
+<br>`cast ([value] as [type])`
+
+**Variables:**
+<br>`value`: An expression.
+<br>`type`: A type to convert `value` to.
+
+
+## Exists
+
+Tests to see if a SQL query returns any results.  Evaluates as `true` if the query returns at least 1 result, or `false` otherwise.  This is typically used as the condition for an [`if` statement.](#If)
+
+**Usage:**
+<br>exists([query])
+
+**Variables:**
+<br>`query`: A SQL query, like those used in [SQL transformations.](#select--with)  As a minor technical limitation that will likely be removed in later versions, the query must end with `into _`, formally denoting that the results do not end up in any `table`.
+
+**Note:** To keep from reading data at unexpected times, all data variables used by the `exists` query must be typed as `table`.  The [`Read`](#Read) command can be used to load data into a `table` before querying it with `exists`.
+
+
+## Function Call
+
+Several built-in functions have been provided for the use of PanSQL scripts.  A function is called by using its name, plus a list of zero or more arguments inside parentheses.  Every function in PanSQL returns a value with a specific type, and thus a call to it acts an expression whose type is the type of the return value.
+
+**Usage:**
+<br>`[function]([args])`
+
+**Variables:**
+<br>`function`: The function to call.
+<br>`args`: A comma-separated list of arguments to pass to the function.
+
+A list of supported functions can be found [here](../PanSQL-Functions).
+
+
+## Identifier
+
+An identifier is simply the name of a script element, such as a variable, a stream, or a connector.  A valid identifier is any combination of letters, numeric digits, or the underscore character (`_`), with the exception that the first character cannot be a digit.  Some identifiers refer to values that contain other values, such as a data dictionary which contains multiple streams.  It is possible to access these sub-values by chaining multiple identifiers together with a dot, like so: `MyDictionary.MyStream`.
+
+
+## Literal 
+
+A literal is the simplest type of expression: one whose value is exactly its value as-written, which does not refer to anything else in the script to determine its value.  For example, the number `1` means exactly 1, the string `'Hello, world!'` means exactly that piece of text, and so on.
+
+PanSQL supports three types of literals: numbers, [strings](#strings), and [JSON literals](#Json-and-interpolation).  It also supports interpolated JSON expressions, which are written like JSON literals but can contain expressions such as [variables](#Script-Variable-Reference) and [function calls](#Function-Call) as values.
+
+
+## Script variable reference
+
+Following T-SQL convention, script variables are named as simple [identifiers](#Identifier), prefixed with the `@` symbol, both [when they are declared](#Script-Variable) and when they are referenced in the script.
