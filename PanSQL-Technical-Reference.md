@@ -393,7 +393,7 @@ Several built-in functions have been provided for the use of PanSQL scripts.  A 
 <br>`function`: The function to call.
 <br>`args`: A comma-separated list of arguments to pass to the function.
 
-A list of supported functions can be found [here](../PanSQL-Functions).
+A list of supported functions can be found [here](./PanSQL-Functions).
 
 
 ## Identifier
